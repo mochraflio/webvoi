@@ -10,41 +10,41 @@ interface MarkdownRendererProps {
 
 export default function MarkdownRenderer({ content }: MarkdownRendererProps) {
   return (
-    <div className="markdown-content text-sm text-zinc-200 leading-relaxed space-y-2">
+    <div className="markdown-content text-[15px] sm:text-base text-zinc-200 leading-7 space-y-3">
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
           h1: ({ children }) => (
-            <h1 className="text-base sm:text-lg font-bold text-zinc-100 mt-4 mb-2 pb-1 border-b border-zinc-800 flex items-center gap-2">
+            <h1 className="text-xl sm:text-2xl font-bold text-zinc-100 mt-5 mb-2.5 pb-1.5 border-b border-zinc-800 flex items-center gap-2">
               {children}
             </h1>
           ),
           h2: ({ children }) => (
-            <h2 className="text-sm sm:text-base font-semibold text-zinc-100 mt-3.5 mb-2 flex items-center gap-1.5">
+            <h2 className="text-lg sm:text-xl font-semibold text-zinc-100 mt-4 mb-2 flex items-center gap-1.5">
               {children}
             </h2>
           ),
           h3: ({ children }) => (
-            <h3 className="text-xs sm:text-sm font-semibold text-zinc-200 mt-3 mb-1.5">
+            <h3 className="text-base sm:text-lg font-semibold text-zinc-200 mt-3.5 mb-1.5">
               {children}
             </h3>
           ),
           p: ({ children }) => (
-            <p className="mb-2 leading-relaxed text-zinc-300 last:mb-0">
+            <p className="mb-2.5 leading-7 text-zinc-200 last:mb-0">
               {children}
             </p>
           ),
           ul: ({ children }) => (
-            <ul className="list-disc pl-5 space-y-1 mb-2.5 text-zinc-300">
+            <ul className="list-disc pl-6 space-y-1.5 mb-3 text-zinc-200">
               {children}
             </ul>
           ),
           ol: ({ children }) => (
-            <ol className="list-decimal pl-5 space-y-1 mb-2.5 text-zinc-300">
+            <ol className="list-decimal pl-6 space-y-1.5 mb-3 text-zinc-200">
               {children}
             </ol>
           ),
-          li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+          li: ({ children }) => <li className="leading-7">{children}</li>,
           strong: ({ children }) => (
             <strong className="font-semibold text-white">{children}</strong>
           ),
@@ -68,14 +68,14 @@ export default function MarkdownRenderer({ content }: MarkdownRendererProps) {
             </blockquote>
           ),
           table: ({ children }) => (
-            <div className="overflow-x-auto my-3 rounded-lg border border-zinc-800">
-              <table className="min-w-full text-xs text-left divide-y divide-zinc-800">
+            <div className="overflow-x-auto my-3.5 rounded-lg border border-zinc-800">
+              <table className="min-w-full text-sm text-left divide-y divide-zinc-800">
                 {children}
               </table>
             </div>
           ),
           thead: ({ children }) => (
-            <thead className="bg-zinc-900 text-zinc-200 font-semibold">
+            <thead className="bg-zinc-900 text-zinc-100 font-semibold">
               {children}
             </thead>
           ),
@@ -86,28 +86,28 @@ export default function MarkdownRenderer({ content }: MarkdownRendererProps) {
           ),
           tr: ({ children }) => <tr>{children}</tr>,
           th: ({ children }) => (
-            <th className="px-3 py-2 text-zinc-200 font-medium">{children}</th>
+            <th className="px-3.5 py-2.5 text-zinc-100 font-medium">{children}</th>
           ),
           td: ({ children }) => (
-            <td className="px-3 py-2 text-zinc-300">{children}</td>
+            <td className="px-3.5 py-2.5 text-zinc-200">{children}</td>
           ),
           code: ({ className, children }) => {
             const isBlock = Boolean(className);
             if (isBlock) {
               return (
-                <code className="font-mono text-xs text-zinc-200">
+                <code className="font-mono text-sm text-zinc-200">
                   {children}
                 </code>
               );
             }
             return (
-              <code className="font-mono text-xs bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-200 border border-zinc-700/60">
+              <code className="font-mono text-[13px] sm:text-sm bg-zinc-800 px-1.5 py-0.5 rounded text-zinc-100 border border-zinc-700/60">
                 {children}
               </code>
             );
           },
           pre: ({ children }) => (
-            <pre className="font-mono text-xs bg-zinc-950 p-3.5 rounded-xl border border-zinc-800 my-2.5 overflow-x-auto text-zinc-300">
+            <pre className="font-mono text-sm bg-zinc-950 p-4 rounded-xl border border-zinc-800 my-3 overflow-x-auto text-zinc-200 leading-relaxed">
               {children}
             </pre>
           ),
