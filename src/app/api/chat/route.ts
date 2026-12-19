@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import {
-  DEFAULT_VOI_MODEL_ID,
+  LOCKED_VOI_MODEL_ID,
   generateVoiLabsAnswer,
   getVoiLabsChatStream,
-  getVoiLabsConfig,
   ChatHistoryMessage,
 } from "@/lib/voilabs";
+import { isRequestAuthorized } from "@/lib/auth";
+
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 interface ParsedSseChunk {
   token: string;
@@ -118,12 +121,18 @@ function formatUpstreamError(status: number, errBody: string): string {
 
 export async function POST(req: Request) {
   try {
+    if (!(await isRequestAuthorized())) {
+      return NextResponse.json(
+        { error: "Sesi terkunci. Silakan masukkan password akses terlebih dahulu." },
+        { status: 401 }
+      );
+    }
+
     const body = await req.json();
-    const { defaultModel } = getVoiLabsConfig();
+    const model = LOCKED_VOI_MODEL_ID;
     const {
       action = "chat",
       question,
-      model = defaultModel || DEFAULT_VOI_MODEL_ID,
       history = [],
       systemPrompt,
       pinnedMemory,
@@ -252,66 +261,78 @@ export async function POST(req: Request) {
 
         let buffer = "";
         let shouldStop = false;
+        const decoder = new TextDecoder("utf-8");
+
+        const processSseLine = (line: string) => {
+          try {
+            const parsed = parseVoiLabsSseLine(line);
+            if (parsed.usage) {
+              lastUsage = parsed.usage;
+            }
+            if (parsed.done) {
+              shouldStop = true;
+              return;
+            }
+            if (parsed.thinking) {
+              fullThinking += parsed.thinking;
+              controller.enqueue(
+                encoder.encode(
+                  JSON.stringify({
+                    type: "thinking",
+                    text: parsed.thinking,
+                  }) + "\n"
+                )
+              );
+            }
+            if (parsed.token) {
+              const split = splitter.push(parsed.token);
+              if (split.thinking) {
+                fullThinking += split.thinking;
+                controller.enqueue(
+                  encoder.encode(
+                    JSON.stringify({
+                      type: "thinking",
+                      text: split.thinking,
+                    }) + "\n"
+                  )
+                );
+              }
+              if (split.content) {
+                fullAnswer += split.content;
+                controller.enqueue(
+                  encoder.encode(
+                    JSON.stringify({
+                      type: "token",
+                      text: split.content,
+                    }) + "\n"
+                  )
+                );
+              }
+            }
+          } catch {
+            // Abaikan chunk JSON parsial
+          }
+        };
 
         try {
           while (!shouldStop) {
             const { done, value } = await reader.read();
             if (done) break;
 
-            buffer += new TextDecoder().decode(value, { stream: true });
+            buffer += decoder.decode(value, { stream: true });
             const lines = buffer.split("\n");
             buffer = lines.pop() || "";
 
             for (const line of lines) {
-              try {
-                const parsed = parseVoiLabsSseLine(line);
-                if (parsed.usage) {
-                  lastUsage = parsed.usage;
-                }
-                if (parsed.done) {
-                  shouldStop = true;
-                  break;
-                }
-                if (parsed.thinking) {
-                  fullThinking += parsed.thinking;
-                  controller.enqueue(
-                    encoder.encode(
-                      JSON.stringify({
-                        type: "thinking",
-                        text: parsed.thinking,
-                      }) + "\n"
-                    )
-                  );
-                }
-                if (parsed.token) {
-                  const split = splitter.push(parsed.token);
-                  if (split.thinking) {
-                    fullThinking += split.thinking;
-                    controller.enqueue(
-                      encoder.encode(
-                        JSON.stringify({
-                          type: "thinking",
-                          text: split.thinking,
-                        }) + "\n"
-                      )
-                    );
-                  }
-                  if (split.content) {
-                    fullAnswer += split.content;
-                    controller.enqueue(
-                      encoder.encode(
-                        JSON.stringify({
-                          type: "token",
-                          text: split.content,
-                        }) + "\n"
-                      )
-                    );
-                  }
-                }
-              } catch {
-                // Abaikan chunk JSON parsial
-              }
+              processSseLine(line);
+              if (shouldStop) break;
             }
+          }
+
+          // Flush sisa byte UTF-8 & baris SSE terakhir jika tanpa newline penutup
+          buffer += decoder.decode();
+          if (!shouldStop && buffer.trim()) {
+            processSseLine(buffer);
           }
 
           const flushed = splitter.flush();

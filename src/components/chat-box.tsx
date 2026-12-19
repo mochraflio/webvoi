@@ -67,6 +67,8 @@ interface VoiLabsStatus {
   error?: string;
 }
 
+const LOCKED_MODEL_ID = "lora-deepseek-v4.1-flash-uncensored";
+const DEFAULT_CONTEXT_LENGTH = 1048576;
 const DEFAULT_SYSTEM_PROMPT =
   "Kamu adalah asisten AI yang cerdas, ramah, akurat, dan membantu. Berikan jawaban yang jelas, ringkas atau mendalam sesuai kebutuhan, gunakan format Markdown untuk struktur dan blok kode, serta ikuti bahasa pengguna.";
 
@@ -121,7 +123,7 @@ export default function ChatBox() {
   const [inputMessage, setInputMessage] = useState("");
   const [isSending, setIsSending] = useState(false);
   const [streamingId, setStreamingId] = useState<string | null>(null);
-  const [selectedModel, setSelectedModel] = useState("deepseek-v4.1-flash-1017");
+  const [selectedModel, setSelectedModel] = useState(LOCKED_MODEL_ID);
   const [showModelMenu, setShowModelMenu] = useState(false);
   const [modelSearch, setModelSearch] = useState("");
 
@@ -148,9 +150,7 @@ export default function ChatBox() {
   // VoiLabs API config form (saved to .env.local via /api/status)
   const [voiBaseUrl, setVoiBaseUrl] = useState("https://ai.voi.co.id/v1");
   const [voiApiKey, setVoiApiKey] = useState("");
-  const [voiDefaultModel, setVoiDefaultModel] = useState(
-    "deepseek-v4.1-flash-1017"
-  );
+  const [voiDefaultModel, setVoiDefaultModel] = useState(LOCKED_MODEL_ID);
   const [showApiKey, setShowApiKey] = useState(false);
   const [isSavingConfig, setIsSavingConfig] = useState(false);
   const [configNotice, setConfigNotice] = useState<{
@@ -180,9 +180,8 @@ export default function ChatBox() {
       const savedPrefs = localStorage.getItem(STORAGE_PREFS_KEY);
       if (savedPrefs) {
         const prefs = JSON.parse(savedPrefs);
-        if (typeof prefs.selectedModel === "string" && prefs.selectedModel) {
-          setSelectedModel(prefs.selectedModel);
-        }
+        // Model dikunci ke lora-deepseek-v4.1-flash-uncensored
+        setSelectedModel(LOCKED_MODEL_ID);
         if (typeof prefs.systemPrompt === "string") {
           setSystemPrompt(prefs.systemPrompt);
         }
@@ -293,15 +292,8 @@ export default function ChatBox() {
       if (data.voilabs) {
         setStatus(data.voilabs);
         setVoiBaseUrl(data.voilabs.baseUrl || "https://ai.voi.co.id/v1");
-        if (data.voilabs.configuredModel) {
-          setVoiDefaultModel(data.voilabs.configuredModel);
-        }
-
-        const availableIds = (data.voilabs.models || []).map((m) => m.id);
-        setSelectedModel((prev) => {
-          if (availableIds.includes(prev)) return prev;
-          return data.voilabs.configuredModel || availableIds[0] || prev;
-        });
+        setVoiDefaultModel(LOCKED_MODEL_ID);
+        setSelectedModel(LOCKED_MODEL_ID);
       }
     } catch {
       // Ignore
@@ -376,7 +368,8 @@ export default function ChatBox() {
     return (status?.models || []).find((m) => m.id === selectedModel);
   }, [status?.models, selectedModel]);
 
-  const activeModelContextLength = activeModelInfo?.contextLength || 128000;
+  const activeModelContextLength =
+    activeModelInfo?.contextLength || DEFAULT_CONTEXT_LENGTH;
 
   // Hitung estimasi token konteks yang aktif dipakai sesi saat ini
   const contextUsageStats = useMemo(() => {
@@ -517,7 +510,7 @@ export default function ChatBox() {
 
     try {
       const historyPayload = baseMessages
-        .filter((m) => m.content.trim().length > 0)
+        .filter((m) => !m.id.startsWith("err_") && m.content.trim().length > 0)
         .map((m) => ({
           role: m.role,
           content: m.content,
@@ -565,6 +558,81 @@ export default function ChatBox() {
       let accumulatedContent = "";
       let accumulatedThinking = "";
 
+      const processClientChunk = (rawLine: string) => {
+        const trimmed = rawLine.trim();
+        if (!trimmed) return;
+        try {
+          const chunk = JSON.parse(trimmed);
+          if (chunk.type === "thinking" && typeof chunk.text === "string") {
+            accumulatedThinking += chunk.text;
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id === targetSessionId
+                  ? {
+                      ...s,
+                      messages: s.messages.map((m) =>
+                        m.id === assistantId
+                          ? { ...m, thinking: accumulatedThinking }
+                          : m
+                      ),
+                    }
+                  : s
+              )
+            );
+          } else if (
+            chunk.type === "token" &&
+            typeof chunk.text === "string"
+          ) {
+            accumulatedContent += chunk.text;
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id === targetSessionId
+                  ? {
+                      ...s,
+                      messages: s.messages.map((m) =>
+                        m.id === assistantId
+                          ? { ...m, content: accumulatedContent }
+                          : m
+                      ),
+                    }
+                  : s
+              )
+            );
+          } else if (chunk.type === "done") {
+            const finalContent =
+              typeof chunk.answer === "string" && chunk.answer.length > 0
+                ? chunk.answer
+                : accumulatedContent;
+            const finalThinking =
+              typeof chunk.thinking === "string" && chunk.thinking.length > 0
+                ? chunk.thinking
+                : accumulatedThinking;
+            accumulatedContent = finalContent;
+            accumulatedThinking = finalThinking;
+            setSessions((prev) =>
+              prev.map((s) =>
+                s.id === targetSessionId
+                  ? {
+                      ...s,
+                      messages: s.messages.map((m) =>
+                        m.id === assistantId
+                          ? {
+                              ...m,
+                              content: finalContent,
+                              thinking: finalThinking || undefined,
+                            }
+                          : m
+                      ),
+                    }
+                  : s
+              )
+            );
+          }
+        } catch {
+          // Ignore incomplete chunks
+        }
+      };
+
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -574,50 +642,13 @@ export default function ChatBox() {
         buffer = lines.pop() || "";
 
         for (const line of lines) {
-          const trimmed = line.trim();
-          if (!trimmed) continue;
-          try {
-            const chunk = JSON.parse(trimmed);
-            if (chunk.type === "thinking" && typeof chunk.text === "string") {
-              accumulatedThinking += chunk.text;
-              setSessions((prev) =>
-                prev.map((s) =>
-                  s.id === targetSessionId
-                    ? {
-                        ...s,
-                        messages: s.messages.map((m) =>
-                          m.id === assistantId
-                            ? { ...m, thinking: accumulatedThinking }
-                            : m
-                        ),
-                      }
-                    : s
-                )
-              );
-            } else if (
-              chunk.type === "token" &&
-              typeof chunk.text === "string"
-            ) {
-              accumulatedContent += chunk.text;
-              setSessions((prev) =>
-                prev.map((s) =>
-                  s.id === targetSessionId
-                    ? {
-                        ...s,
-                        messages: s.messages.map((m) =>
-                          m.id === assistantId
-                            ? { ...m, content: accumulatedContent }
-                            : m
-                        ),
-                      }
-                    : s
-                )
-              );
-            }
-          } catch {
-            // Ignore incomplete chunks
-          }
+          processClientChunk(line);
         }
+      }
+
+      buffer += decoder.decode();
+      if (buffer.trim()) {
+        processClientChunk(buffer);
       }
     } catch (err: unknown) {
       if ((err as { name?: string })?.name === "AbortError") {
@@ -670,7 +701,9 @@ export default function ChatBox() {
   };
 
   const handleSummarizeConversation = async () => {
-    const validMsgs = currentMessages.filter((m) => m.content.trim().length > 0);
+    const validMsgs = currentMessages.filter(
+      (m) => !m.id.startsWith("err_") && m.content.trim().length > 0
+    );
     if (validMsgs.length === 0 || isSummarizing) return;
 
     setIsSummarizing(true);
@@ -719,7 +752,7 @@ export default function ChatBox() {
         body: JSON.stringify({
           baseUrl: voiBaseUrl,
           apiKey: voiApiKey || undefined,
-          modelId: voiDefaultModel,
+          modelId: LOCKED_MODEL_ID,
         }),
       });
       const data = await res.json();
@@ -727,9 +760,8 @@ export default function ChatBox() {
 
       if (data.voilabs) {
         setStatus(data.voilabs);
-        if (voiDefaultModel.trim()) {
-          setSelectedModel(voiDefaultModel.trim());
-        }
+        setVoiDefaultModel(LOCKED_MODEL_ID);
+        setSelectedModel(LOCKED_MODEL_ID);
       }
 
       setVoiApiKey("");
@@ -1723,21 +1755,21 @@ export default function ChatBox() {
 
                 <div>
                   <label className="block text-xs text-zinc-300 mb-1">
-                    Model Default (VOI_MODEL_ID)
+                    Model Aktif (Dikunci — VOI_MODEL_ID)
                   </label>
                   <input
                     type="text"
-                    value={voiDefaultModel}
-                    onChange={(e) => setVoiDefaultModel(e.target.value)}
-                    list="voi-models-datalist"
-                    placeholder="deepseek-v4.1-flash-1017"
-                    className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs font-mono text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-zinc-700"
+                    value={LOCKED_MODEL_ID}
+                    readOnly
+                    className="w-full bg-zinc-900/60 border border-zinc-800 rounded-xl px-3.5 py-2.5 text-xs font-mono text-zinc-300 focus:outline-none cursor-not-allowed"
                   />
-                  <datalist id="voi-models-datalist">
-                    {(status?.models || []).map((m) => (
-                      <option key={m.id} value={m.id} />
-                    ))}
-                  </datalist>
+                  <p className="text-[10px] text-zinc-500 mt-1">
+                    Aplikasi dikunci khusus untuk model{" "}
+                    <span className="font-mono text-zinc-300">
+                      {LOCKED_MODEL_ID}
+                    </span>
+                    .
+                  </p>
                 </div>
 
                 <button

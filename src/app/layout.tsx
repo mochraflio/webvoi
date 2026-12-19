@@ -1,4 +1,12 @@
+import type { Viewport } from "next";
 import "./globals.css";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 1,
+  themeColor: "#09090b",
+};
 
 export default function RootLayout({
   children,
@@ -13,6 +21,12 @@ export default function RootLayout({
           name="description"
           content="Web Chat Box modern dengan dukungan model AI Cloud dari VoiLabs (https://ai.voi.co.id/quickstart)."
         />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta
+          name="apple-mobile-web-app-status-bar-style"
+          content="black-translucent"
+        />
+        <meta name="apple-mobile-web-app-title" content="VoiLabs Chat" />
         <script
           dangerouslySetInnerHTML={{
             __html: `

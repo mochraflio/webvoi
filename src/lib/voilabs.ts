@@ -43,8 +43,9 @@ export interface BuiltChatPayload {
 }
 
 export const DEFAULT_VOI_BASE_URL = "https://ai.voi.co.id/v1";
-export const DEFAULT_VOI_MODEL_ID = "deepseek-v4.1-flash-1017";
-export const DEFAULT_CONTEXT_LENGTH = 128000;
+export const LOCKED_VOI_MODEL_ID = "lora-deepseek-v4.1-flash-uncensored";
+export const DEFAULT_VOI_MODEL_ID = LOCKED_VOI_MODEL_ID;
+export const DEFAULT_CONTEXT_LENGTH = 1048576;
 export const DEFAULT_MAX_HISTORY_MESSAGES = 60;
 export const DEFAULT_SYSTEM_PROMPT =
   "Kamu adalah asisten AI yang cerdas, ramah, akurat, dan membantu. Berikan jawaban yang jelas, ringkas atau mendalam sesuai kebutuhan, gunakan format Markdown untuk struktur dan blok kode, serta ikuti bahasa pengguna.";
@@ -101,24 +102,13 @@ export function getVoiLabsConfig() {
   const fileApiKey = (fileEnv.VOI_API_KEY || "").trim();
   const apiKey = !isPlaceholderValue(envApiKey) ? envApiKey : fileApiKey;
 
-  const rawModelIds = (
-    process.env.VOI_MODEL_ID ||
-    fileEnv.VOI_MODEL_ID ||
-    DEFAULT_VOI_MODEL_ID
-  ).trim();
-
-  const configuredModels = rawModelIds
-    .split(",")
-    .map((m) => m.trim())
-    .filter((m) => m && !isPlaceholderValue(m));
-
   const isConfigured = !isPlaceholderValue(apiKey);
 
   return {
     baseUrl,
     apiKey,
-    configuredModels,
-    defaultModel: configuredModels[0] || DEFAULT_VOI_MODEL_ID,
+    configuredModels: [LOCKED_VOI_MODEL_ID],
+    defaultModel: LOCKED_VOI_MODEL_ID,
     isConfigured,
   };
 }
@@ -145,11 +135,8 @@ export function saveVoiLabsConfig(params: {
     updates.VOI_API_KEY = cleanKey;
     process.env.VOI_API_KEY = cleanKey;
   }
-  if (params.modelId?.trim()) {
-    const cleanModel = params.modelId.trim();
-    updates.VOI_MODEL_ID = cleanModel;
-    process.env.VOI_MODEL_ID = cleanModel;
-  }
+  updates.VOI_MODEL_ID = LOCKED_VOI_MODEL_ID;
+  process.env.VOI_MODEL_ID = LOCKED_VOI_MODEL_ID;
 
   const seenKeys = new Set<string>();
   const nextLines = existingLines.map((line) => {
@@ -174,12 +161,17 @@ export function saveVoiLabsConfig(params: {
   fs.writeFileSync(envPath, nextLines.join("\n").replace(/\n+$/, "\n"), "utf8");
 }
 
-/** Mengecek status koneksi & daftar model yang tersedia pada API VoiLabs. */
+/** Mengecek status koneksi & metadata model lora-deepseek-v4.1-flash-uncensored pada API VoiLabs. */
 export async function checkVoiLabsStatus(): Promise<VoiLabsStatus> {
-  const { baseUrl, apiKey, configuredModels, defaultModel, isConfigured } =
-    getVoiLabsConfig();
+  const { baseUrl, apiKey, isConfigured } = getVoiLabsConfig();
 
-  const fallbackModels: VoiModelInfo[] = configuredModels.map((id) => ({ id }));
+  const fallbackModelInfo: VoiModelInfo = {
+    id: LOCKED_VOI_MODEL_ID,
+    ownedBy: "LORA",
+    supportsReasoning: true,
+    supportsVision: true,
+    contextLength: DEFAULT_CONTEXT_LENGTH,
+  };
 
   try {
     const headers: Record<string, string> = {};
@@ -199,69 +191,39 @@ export async function checkVoiLabsStatus(): Promise<VoiLabsStatus> {
     }
 
     const data = await res.json();
-    const remoteModels: VoiModelInfo[] = Array.isArray(data?.data)
-      ? data.data
-          .filter(
-            (m: { id?: unknown; mode?: unknown }) =>
-              typeof m?.id === "string" &&
-              m.id.length > 0 &&
-              m.mode !== "decision"
-          )
-          .map(
-            (m: {
-              id: string;
-              owned_by?: string;
-              supports_reasoning?: boolean;
-              supports_vision?: boolean;
-              context_length?: number;
-            }) => ({
-              id: m.id,
-              ownedBy: m.owned_by,
-              supportsReasoning: Boolean(m.supports_reasoning),
-              supportsVision: Boolean(m.supports_vision),
-              contextLength:
-                typeof m.context_length === "number"
-                  ? m.context_length
-                  : undefined,
-            })
-          )
-      : [];
+    const remoteMatch = Array.isArray(data?.data)
+      ? data.data.find(
+          (m: { id?: unknown }) => m?.id === LOCKED_VOI_MODEL_ID
+        )
+      : null;
 
-    const remoteMap = new Map<string, VoiModelInfo>(
-      remoteModels.map((m) => [m.id, m])
-    );
-
-    const mergedModels: VoiModelInfo[] = [];
-    const seen = new Set<string>();
-
-    for (const id of configuredModels) {
-      if (!seen.has(id)) {
-        seen.add(id);
-        mergedModels.push(remoteMap.get(id) || { id });
-      }
-    }
-    for (const m of remoteModels) {
-      if (!seen.has(m.id)) {
-        seen.add(m.id);
-        mergedModels.push(m);
-      }
-    }
+    const lockedModelInfo: VoiModelInfo = remoteMatch
+      ? {
+          id: LOCKED_VOI_MODEL_ID,
+          ownedBy: remoteMatch.owned_by || "LORA",
+          supportsReasoning: Boolean(remoteMatch.supports_reasoning ?? true),
+          supportsVision: Boolean(remoteMatch.supports_vision ?? true),
+          contextLength:
+            typeof remoteMatch.context_length === "number"
+              ? remoteMatch.context_length
+              : DEFAULT_CONTEXT_LENGTH,
+        }
+      : fallbackModelInfo;
 
     return {
       isConfigured,
       connected: isConfigured,
       baseUrl,
-      models: mergedModels.length > 0 ? mergedModels : fallbackModels,
-      configuredModel:
-        defaultModel || mergedModels[0]?.id || DEFAULT_VOI_MODEL_ID,
+      models: [lockedModelInfo],
+      configuredModel: LOCKED_VOI_MODEL_ID,
     };
   } catch (err: unknown) {
     return {
       isConfigured,
       connected: false,
       baseUrl,
-      models: fallbackModels,
-      configuredModel: defaultModel,
+      models: [fallbackModelInfo],
+      configuredModel: LOCKED_VOI_MODEL_ID,
       error:
         err instanceof Error ? err.message : "Gagal terhubung ke VoiLabs API",
     };
@@ -368,8 +330,7 @@ export interface ChatRequestParams extends ContextBuildOptions {
 }
 
 function buildCompletionBody(params: ChatRequestParams, stream: boolean) {
-  const { defaultModel } = getVoiLabsConfig();
-  const selectedModel = params.model || defaultModel || DEFAULT_VOI_MODEL_ID;
+  const selectedModel = LOCKED_VOI_MODEL_ID;
   const built = buildChatMessages(params);
 
   const temperature =
