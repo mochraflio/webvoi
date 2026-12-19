@@ -48,7 +48,7 @@ export const DEFAULT_VOI_MODEL_ID = LOCKED_VOI_MODEL_ID;
 export const DEFAULT_CONTEXT_LENGTH = 1048576;
 export const DEFAULT_MAX_HISTORY_MESSAGES = 60;
 export const DEFAULT_SYSTEM_PROMPT =
-  "Kamu adalah asisten AI yang cerdas, ramah, akurat, dan membantu. Berikan jawaban yang jelas, ringkas atau mendalam sesuai kebutuhan, gunakan format Markdown untuk struktur dan blok kode, serta ikuti bahasa pengguna.";
+  "Kamu adalah asisten AI yang cerdas, ramah, akurat, dan membantu. Berikan jawaban akhir yang jelas, rapi, ringkas atau mendalam sesuai kebutuhan, gunakan format Markdown untuk struktur dan blok kode, serta ikuti bahasa pengguna. Langsung tulis jawaban akhir tanpa menampilkan monolog berpikir, catatan koreksi ejaan, atau komentar meta dalam bahasa Inggris.";
 
 function isPlaceholderValue(val: string): boolean {
   const lower = val.trim().toLowerCase();
@@ -338,12 +338,19 @@ function buildCompletionBody(params: ChatRequestParams, stream: boolean) {
     params.temperature >= 0 &&
     params.temperature <= 2
       ? params.temperature
-      : 0.7;
+      : 0.5;
 
   const topP =
     typeof params.topP === "number" && params.topP > 0 && params.topP <= 1
       ? params.topP
       : 0.9;
+
+  const frequencyPenalty =
+    typeof params.frequencyPenalty === "number" &&
+    params.frequencyPenalty >= 0 &&
+    params.frequencyPenalty <= 2
+      ? params.frequencyPenalty
+      : 0.3;
 
   const payload: Record<string, unknown> = {
     model: selectedModel,
@@ -353,19 +360,15 @@ function buildCompletionBody(params: ChatRequestParams, stream: boolean) {
     top_p: topP,
   };
 
+  if (frequencyPenalty > 0) {
+    payload.frequency_penalty = frequencyPenalty;
+  }
+
   if (
     typeof params.maxOutputTokens === "number" &&
     params.maxOutputTokens >= 128
   ) {
     payload.max_tokens = Math.floor(params.maxOutputTokens);
-  }
-
-  if (
-    typeof params.frequencyPenalty === "number" &&
-    params.frequencyPenalty > 0 &&
-    params.frequencyPenalty <= 2
-  ) {
-    payload.frequency_penalty = params.frequencyPenalty;
   }
 
   return { selectedModel, built, payload };

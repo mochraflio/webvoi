@@ -70,7 +70,7 @@ interface VoiLabsStatus {
 const LOCKED_MODEL_ID = "lora-deepseek-v4.1-flash-uncensored";
 const DEFAULT_CONTEXT_LENGTH = 1048576;
 const DEFAULT_SYSTEM_PROMPT =
-  "Kamu adalah asisten AI yang cerdas, ramah, akurat, dan membantu. Berikan jawaban yang jelas, ringkas atau mendalam sesuai kebutuhan, gunakan format Markdown untuk struktur dan blok kode, serta ikuti bahasa pengguna.";
+  "Kamu adalah asisten AI yang cerdas, ramah, akurat, dan membantu. Berikan jawaban akhir yang jelas, rapi, ringkas atau mendalam sesuai kebutuhan, gunakan format Markdown untuk struktur dan blok kode, serta ikuti bahasa pengguna. Langsung tulis jawaban akhir tanpa menampilkan monolog berpikir, catatan koreksi ejaan, atau komentar meta dalam bahasa Inggris.";
 
 const SUGGESTED_PROMPTS = [
   "Jelaskan perbedaan REST API dan GraphQL secara ringkas",
@@ -142,8 +142,8 @@ export default function ChatBox() {
 
   // Assistant & Context Memory preferences (stored in localStorage)
   const [systemPrompt, setSystemPrompt] = useState(DEFAULT_SYSTEM_PROMPT);
-  const [temperature, setTemperature] = useState(0.7);
-  const [frequencyPenalty, setFrequencyPenalty] = useState(0.0);
+  const [temperature, setTemperature] = useState(0.5);
+  const [frequencyPenalty, setFrequencyPenalty] = useState(0.3);
   const [maxHistoryMessages, setMaxHistoryMessages] = useState<number>(60); // 0 = Penuh (maks context_length)
   const [maxOutputTokens, setMaxOutputTokens] = useState<number>(0); // 0 = Auto (default provider)
 
@@ -531,8 +531,7 @@ export default function ChatBox() {
           modelContextLength: activeModelContextLength,
           maxOutputTokens: maxOutputTokens > 0 ? maxOutputTokens : undefined,
           temperature,
-          frequencyPenalty:
-            frequencyPenalty > 0 ? frequencyPenalty : undefined,
+          frequencyPenalty,
           stream: true,
         }),
       });
@@ -1650,7 +1649,8 @@ export default function ChatBox() {
                     type="button"
                     onClick={() => {
                       setSystemPrompt(DEFAULT_SYSTEM_PROMPT);
-                      setTemperature(0.7);
+                      setTemperature(0.5);
+                      setFrequencyPenalty(0.3);
                     }}
                     className="text-[11px] text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
                   >

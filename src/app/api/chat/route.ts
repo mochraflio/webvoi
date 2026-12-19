@@ -64,8 +64,16 @@ function createThinkTagSplitter() {
       while (pending.length > 0) {
         if (!inThink) {
           const openIdx = pending.indexOf("<think>");
+          const strayCloseIdx = pending.indexOf("</think>");
+          if (strayCloseIdx !== -1 && (openIdx === -1 || strayCloseIdx < openIdx)) {
+            // Model lupa mengirim tag pembuka <think>: anggap teks sebelum </think> sebagai penalaran
+            thinking += content + pending.slice(0, strayCloseIdx);
+            content = "";
+            pending = pending.slice(strayCloseIdx + 8);
+            continue;
+          }
           if (openIdx === -1) {
-            const safeLen = Math.max(0, pending.length - 6);
+            const safeLen = Math.max(0, pending.length - 7);
             if (safeLen > 0) {
               content += pending.slice(0, safeLen);
               pending = pending.slice(safeLen);
