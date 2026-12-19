@@ -142,8 +142,8 @@ export default function ChatBox() {
 
   // Assistant & Context Memory preferences (stored in localStorage)
   const [systemPrompt, setSystemPrompt] = useState(DEFAULT_SYSTEM_PROMPT);
-  const [temperature, setTemperature] = useState(0.5);
-  const [frequencyPenalty, setFrequencyPenalty] = useState(0.3);
+  const [temperature, setTemperature] = useState(0.6);
+  const [frequencyPenalty, setFrequencyPenalty] = useState(0.0);
   const [maxHistoryMessages, setMaxHistoryMessages] = useState<number>(60); // 0 = Penuh (maks context_length)
   const [maxOutputTokens, setMaxOutputTokens] = useState<number>(0); // 0 = Auto (default provider)
 
@@ -1397,7 +1397,7 @@ export default function ChatBox() {
                     className="w-full accent-white cursor-pointer mt-1.5"
                   />
                   <p className="text-[10px] text-zinc-500 mt-1">
-                    Naikkan ke 0.3–0.6 untuk mencegah kalimat berulang di teks panjang.
+                    Biarkan 0.0 untuk teks panjang Bahasa Indonesia (nilai terlalu tinggi bisa memecah kata/spasi).
                   </p>
                 </div>
               </div>
@@ -1649,8 +1649,8 @@ export default function ChatBox() {
                     type="button"
                     onClick={() => {
                       setSystemPrompt(DEFAULT_SYSTEM_PROMPT);
-                      setTemperature(0.5);
-                      setFrequencyPenalty(0.3);
+                      setTemperature(0.6);
+                      setFrequencyPenalty(0.0);
                     }}
                     className="text-[11px] text-zinc-400 hover:text-zinc-200 transition cursor-pointer"
                   >

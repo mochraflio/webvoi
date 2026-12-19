@@ -338,19 +338,19 @@ function buildCompletionBody(params: ChatRequestParams, stream: boolean) {
     params.temperature >= 0 &&
     params.temperature <= 2
       ? params.temperature
-      : 0.5;
+      : 0.6;
 
   const topP =
     typeof params.topP === "number" && params.topP > 0 && params.topP <= 1
       ? params.topP
-      : 0.9;
+      : 0.95;
 
   const frequencyPenalty =
     typeof params.frequencyPenalty === "number" &&
     params.frequencyPenalty >= 0 &&
     params.frequencyPenalty <= 2
       ? params.frequencyPenalty
-      : 0.3;
+      : 0;
 
   const payload: Record<string, unknown> = {
     model: selectedModel,
